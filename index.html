@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Gilead Eatery</title>
+<meta name="description" content="Order food from Gilead Eatery for delivery or pickup.">
+<meta name="theme-color" content="#101B2D">
+<link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon.png"><link rel="apple-touch-icon" href="icon.png">
+<style>
+:root{--navy:#101B2D;--teal:#0F766E;--orange:#FF8A3D;--bg:#F4F7FA;--card:#fff;--text:#172033;--muted:#5d677a;--line:#dde3ec}
+@media(prefers-color-scheme:dark){:root{--bg:#0b111d;--card:#141f33;--text:#eef2f8;--muted:#a5b0c4;--line:#26344f}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.45 system-ui,sans-serif;padding-bottom:calc(84px + env(safe-area-inset-bottom))}
+header{background:var(--navy);color:#fff;padding:calc(12px + env(safe-area-inset-top)) 16px 12px;position:sticky;top:0;z-index:5}
+.wrap{max-width:1100px;margin:0 auto}
+header .wrap{display:flex;align-items:center;gap:12px}
+header b{font-size:19px;margin-right:auto}
+button{font:inherit;cursor:pointer;border:0;background:none;color:inherit;transition:transform .1s}
+button:active{transform:scale(.96)}
+:focus-visible{outline:3px solid var(--orange);outline-offset:2px}
+main{padding:16px}
+.hero{background:linear-gradient(135deg,var(--navy),var(--teal));color:#fff;border-radius:18px;padding:24px 20px}
+.hero h1{margin:0 0 4px;font-size:clamp(26px,6vw,44px)}.hero p{margin:0;opacity:.9}
+.warn{border:2px solid var(--orange);border-radius:12px;padding:10px 14px;margin-top:12px}
+input,textarea,select{font:inherit;width:100%;padding:12px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--text)}
+#search{margin-top:14px}
+.chips{display:flex;gap:8px;overflow-x:auto;padding:12px 0}
+.chip{border:1px solid var(--line);background:var(--card);border-radius:99px;padding:8px 16px;white-space:nowrap}
+.chip.on{background:var(--teal);border-color:var(--teal);color:#fff}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:12px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px;display:flex;gap:14px;align-items:center;min-width:0}
+.pic{width:72px;height:72px;border-radius:12px;background:var(--bg);display:grid;place-items:center;font-size:36px;flex:none;object-fit:cover}
+.card div{flex:1;min-width:0}.card h3{margin:0;font-size:16px}.card p{margin:2px 0 6px;color:var(--muted);font-size:14px}
+.btn{background:var(--teal);color:#fff;border-radius:12px;padding:11px 18px;font-weight:600}
+.btn.full{width:100%;margin-top:14px;padding:15px}.btn:disabled{opacity:.5}
+.ghost{border:1px solid var(--line);background:var(--card);border-radius:10px;padding:8px 14px}
+.qty{display:flex;align-items:center;gap:10px}.qty button{width:36px;height:36px;border-radius:50%;border:1px solid var(--line)}
+.sheet{max-width:620px;margin:0 auto}
+.line{display:flex;justify-content:space-between;gap:12px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
+label{display:block;margin-top:12px;font-size:14px;color:var(--muted)}label input,label select,label textarea{margin-top:4px;color:var(--text)}
+nav{position:fixed;left:0;right:0;bottom:0;display:flex;background:var(--card);border-top:1px solid var(--line);padding:8px 0 calc(8px + env(safe-area-inset-bottom));z-index:6}
+nav a{flex:1;text-align:center;text-decoration:none;color:var(--muted);font-size:13px}nav a span{display:block;font-size:20px}nav a.on{color:var(--teal);font-weight:700}
+.badge{background:var(--orange);color:#101B2D;border-radius:99px;padding:0 7px;font-size:12px;font-weight:700}
+#toast{position:fixed;left:50%;transform:translateX(-50%);bottom:96px;background:var(--navy);color:#fff;padding:10px 16px;border-radius:10px;max-width:90%;z-index:9}
+</style></head><body>
+<header><div class="wrap"><button id="back" aria-label="Go back" hidden>‹ Back</button><b id="brand"></b></div></header>
+<main class="wrap" id="view"></main>
+<nav id="nav" aria-label="Main"></nav>
+<div id="toast" role="status" hidden></div>
+<script src="config.js"></script>
+<script>
+const S=window.SHOP,$=s=>document.querySelector(s);
+const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const load=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}};
+const save=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch{}};
+const money=n=>new Intl.NumberFormat(S.locale,{style:"currency",currency:S.currency,maximumFractionDigits:2,minimumFractionDigits:0}).format(n);
+const dish=id=>S.menu.find(d=>d.id===id&&!d.soldOut);
+let cart=load("ge-cart",{}),me=load("ge-me",{mode:"Delivery"}),cat="All",query="",depth=0;
+for(const id in cart)if(!dish(id))delete cart[id];
+const count=()=>Object.values(cart).reduce((a,b)=>a+b,0);
+const subtotal=()=>Object.entries(cart).reduce((a,[id,n])=>a+dish(id).price*n,0);
+const fee=()=>me.mode==="Delivery"?(S.areas.find(a=>a.name===me.area)??S.areas[0])?.fee??0:0;
+function toast(t){const e=$("#toast");e.textContent=t;e.hidden=false;clearTimeout(toast.t);toast.t=setTimeout(()=>e.hidden=true,3000)}
+function add(id,n){cart[id]=Math.min(50,(cart[id]||0)+n);if(cart[id]<=0)delete cart[id];save("ge-cart",cart);render()}
+const qty=id=>cart[id]?`<span class="qty"><button data-add="${id}" data-n="-1" aria-label="Remove one">−</button><b>${cart[id]}</b><button data-add="${id}" data-n="1" aria-label="Add one">+</button></span>`:`<button class="ghost" data-add="${id}" data-n="1">Add</button>`;
+function dishes(){
+ const list=S.menu.filter(d=>(cat==="All"||d.cat===cat)&&(d.name+d.desc+d.cat).toLowerCase().includes(query.toLowerCase()));
+ return list.map(d=>`<article class="card">${d.photo?`<img class="pic" src="${esc(d.photo)}" alt="">`:`<span class="pic" aria-hidden="true">${esc(d.emoji)}</span>`}<div><h3>${esc(d.name)}</h3><p>${esc(d.desc)}</p><b>${money(d.price)}</b></div>${d.soldOut?"<small>Sold out</small>":qty(d.id)}</article>`).join("")||"<p>No dishes match your search.</p>";
+}
+const field=(k,label,type="text",extra="")=>`<label>${label}<input data-me="${k}" type="${type}" value="${esc(me[k])}" ${extra}></label>`;
+const pick=(k,label,list)=>`<label>${label}<select data-me="${k}">${list.map(([v,t])=>`<option value="${esc(v)}"${me[k]===v?" selected":""}>${esc(t)}</option>`).join("")}</select></label>`;
+const VIEWS={
+ menu:()=>`<section class="hero"><h1>${esc(S.tagline)}</h1><p>${esc(S.hours||"Order for delivery or pickup")}</p></section>${S.sampleData?'<div class="warn">Sample menu and prices. Orders are not being accepted yet.</div>':""}
+  <input id="search" type="search" placeholder="Search dishes" aria-label="Search dishes" value="${esc(query)}">
+  <div class="chips">${["All",...new Set(S.menu.map(d=>d.cat))].map(c=>`<button class="chip${c===cat?" on":""}" data-cat="${esc(c)}">${esc(c)}</button>`).join("")}</div><div class="grid" id="dishes">${dishes()}</div>`,
+ cart:()=>!count()?'<div class="sheet"><h2>Your cart is empty</h2><a href="#menu">See the menu</a></div>':`<div class="sheet"><h2>Your order</h2>${Object.keys(cart).map(id=>`<div class="line"><span>${esc(dish(id).name)}<br><small>${money(dish(id).price*cart[id])}</small></span>${qty(id)}</div>`).join("")}
+  <form id="order">${pick("mode","How would you like it?",[["Delivery","Delivery"],["Pickup","Pickup"]])}${field("name","Your name","text",'required autocomplete="name"')}${field("phone","Phone number","tel",'required autocomplete="tel" pattern="[0-9+ ()\\-]{7,20}"')}
+  ${me.mode==="Delivery"?pick("area","Delivery area",S.areas.map(a=>[a.name,`${a.name} — ${money(a.fee)}`]))+field("address","Delivery address","text",'required autocomplete="street-address"'):`<p>Pick up at: ${esc(S.address||"address to be confirmed")}</p>`}
+  ${pick("payment","Payment",S.payments.map(p=>[p,p]))}${field("note","Note for the kitchen (optional)")}
+  <div class="line"><span>Subtotal</span><span>${money(subtotal())}</span></div><div class="line"><span>Delivery fee</span><span>${money(fee())}</span></div><div class="line"><b>Total</b><b>${money(subtotal()+fee())}</b></div>
+  <button class="btn full">Send order on WhatsApp</button></form></div>`,
+ orders:()=>{const o=load("ge-orders",[]);return `<div class="sheet"><h2>Your recent orders</h2>${o.map((x,i)=>`<div class="line"><span><b>${esc(x.ref)}</b> · ${money(x.total)}<br><small>${esc(x.when)} · ${esc(x.summary)}</small></span><button class="ghost" data-again="${i}">Order again</button></div>`).join("")||"<p>Orders you send from this device will appear here.</p>"}</div>`},
+ help:()=>`<div class="sheet"><h2>Help</h2><p>Add dishes, open the cart, fill in your details and send the order on WhatsApp. Your order is confirmed only when we reply.</p><p>${esc(S.address)}<br>${esc(S.hours)}</p>${S.whatsapp?`<a class="btn" href="https://wa.me/${esc(S.whatsapp)}" target="_blank" rel="noopener">Chat with us</a>`:""}<h3>Privacy</h3><p>Your details are saved on this device and included in the WhatsApp message you send us.</p></div>`
+};
+const route=()=>VIEWS[location.hash.slice(1)]?location.hash.slice(1):"menu";
+function render(){
+ const r=route();$("#view").innerHTML=VIEWS[r]();$("#back").hidden=r==="menu";$("#brand").textContent=S.name;
+ $("#nav").innerHTML=[["menu","🍽️","Menu"],["cart","🛒","Cart"],["orders","🧾","Orders"],["help","💬","Help"]].map(([v,i,t])=>`<a href="#${v}" class="${v===r?"on":""}"><span aria-hidden="true">${i}</span>${t}${v==="cart"&&count()?` <b class="badge">${count()}</b>`:""}</a>`).join("");
+}
+// Each screen is a real history entry, so the phone's back button works.
+addEventListener("hashchange",()=>{depth++;render();scrollTo(0,0)});
+$("#back").onclick=()=>{if(depth>0){depth-=2;history.back()}else location.hash="menu"};
+document.addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;const d=b.dataset;
+ if(d.add)add(d.add,+d.n);
+ else if(d.cat){cat=d.cat;render()}
+ else if(d.again){const o=load("ge-orders",[])[d.again];cart={};for(const[id,n]of Object.entries(o.items))if(dish(id))cart[id]=n;save("ge-cart",cart);location.hash="cart"}
+});
+document.addEventListener("input",e=>{const t=e.target;
+ if(t.id==="search"){query=t.value;$("#dishes").innerHTML=dishes()}
+ else if(t.dataset.me){me[t.dataset.me]=t.value;save("ge-me",me);if(t.tagName==="SELECT"&&["mode","area"].includes(t.dataset.me))render()}
+});
+document.addEventListener("submit",e=>{e.preventDefault();
+ if(S.sampleData||!S.whatsapp)return toast("Ordering is not switched on yet.");
+ const ref="GE-"+Date.now().toString(36).toUpperCase(),total=subtotal()+fee(),del=me.mode==="Delivery";
+ const items=Object.entries(cart).map(([id,n])=>`${n} x ${dish(id).name} (${money(dish(id).price*n)})`);
+ const text=[`*New order ${ref}* — ${S.name}`,"",...items,"",`Subtotal: ${money(subtotal())}`,del?`Delivery: ${money(fee())}`:"Pickup",`*Total: ${money(total)}*`,"",`Name: ${me.name}`,`Phone: ${me.phone}`,del&&`Address: ${me.address}, ${me.area??S.areas[0].name}`,`Payment: ${me.payment??S.payments[0]}`,me.note&&`Note: ${me.note}`].filter(x=>x!==false&&x!==undefined&&x!=="").join("\n");
+ window.open(`https://wa.me/${S.whatsapp}?text=${encodeURIComponent(text)}`,"_blank","noopener");
+ save("ge-orders",[{ref,total,when:new Date().toLocaleString(S.locale),summary:items.join(", "),items:{...cart}},...load("ge-orders",[])].slice(0,20));
+ cart={};save("ge-cart",cart);location.hash="orders";toast("Press send in WhatsApp to place your order.");
+});
+render();
+if("serviceWorker"in navigator&&location.protocol==="https:")navigator.serviceWorker.register("sw.js");
+</script></body></html>
